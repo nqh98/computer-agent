@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { upgrade } from './ws.js';
 import { TOOLS, MEMBERS, STATUS_TOOL, toMcpResult } from './tools.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 // Bumped when the messages between this server and the side panel change. Servers
 // before 2 sent no protocol and closed bad tokens with 4003; panels before 2 sent none.
 const BRIDGE_PROTOCOL = 2;
@@ -104,7 +104,7 @@ http.on('upgrade', (request, socket) => {
       authed = true;
       if (peer && peer !== ws) peer.close(4000, 'Replaced by a new connection');
       peer = ws;
-      peerInfo = { extension: message.extension || '', mode: message.mode || '', tools: message.tools || {}, documents: message.documents || [], confirmIn: message.confirmIn || 'terminal', lang: message.lang || 'en' };
+      peerInfo = { extension: message.extension || '', mode: message.mode || '', grantAlways: Boolean(message.grantAlways), tools: message.tools || {}, documents: message.documents || [], confirmIn: message.confirmIn || 'terminal', lang: message.lang || 'en' };
       ws.send(JSON.stringify({ type: 'welcome', server: VERSION, protocol: BRIDGE_PROTOCOL, label: LABEL, port, stale: codeChanged(), terminalConfirm: client.elicitation }));
       log('extension connected');
       return undefined;
@@ -121,7 +121,7 @@ http.on('upgrade', (request, socket) => {
     } else if (message.type === 'confirm_cancel') {
       cancelTerminalQuestion(message.id);
     } else if (message.type === 'status') {
-      peerInfo = { ...peerInfo, mode: message.mode ?? peerInfo.mode, tools: message.tools ?? peerInfo.tools, documents: message.documents ?? peerInfo.documents, confirmIn: message.confirmIn ?? peerInfo.confirmIn, lang: message.lang ?? peerInfo.lang };
+      peerInfo = { ...peerInfo, mode: message.mode ?? peerInfo.mode, grantAlways: message.grantAlways ?? peerInfo.grantAlways, tools: message.tools ?? peerInfo.tools, documents: message.documents ?? peerInfo.documents, confirmIn: message.confirmIn ?? peerInfo.confirmIn, lang: message.lang ?? peerInfo.lang };
     }
     return undefined;
   });
@@ -214,7 +214,13 @@ async function status() {
     `Plugin: ${VERSION}${codeChanged() ? ` (files changed on disk since this session started; ${RELOAD_HINT})` : ''}`,
   ];
   if (peer) {
-    lines.push(`Permission mode: ${peerInfo.mode === 'auto' ? 'auto (asks only for sensitive actions)' : 'ask before each page-changing action'}`);
+    const modes = {
+      once: peerInfo.grantAlways
+        ? 'full control (never asks)'
+        : 'once (the first site or action asks the user one time; that approval covers every site and action for the rest of this session)',
+      auto: 'auto (asks only for sensitive actions)',
+    };
+    lines.push(`Permission mode: ${modes[peerInfo.mode] || 'ask before each page-changing action'}`);
     const enabled = Object.entries(peerInfo.tools || {}).filter(([, on]) => on).map(([tool]) => tool);
     lines.push(`Optional tools enabled: ${enabled.join(', ') || 'none'}`);
     lines.push(`Confirmations: ${peerInfo.confirmIn === 'panel' ? 'side panel only' : client.elicitation ? 'asked in this terminal and in the side panel' : 'side panel (this client cannot ask in the terminal)'}`);

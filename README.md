@@ -1,8 +1,11 @@
-# Browser Agent
+# Computer Agent
 
 **English** | [Tiếng Việt](README.vi.md)
 
-An unofficial Chrome extension. An agent in the side panel reads and operates web pages, using your own Claude API key or Claude Code in your terminal.
+Unofficial tools that let Claude operate your computer:
+
+- **Browser Agent**, a Chrome extension: an agent in the side panel reads and operates web pages, using your own Claude API key or Claude Code in your terminal. Most of this page is about it.
+- **Desktop Agent**, a Claude Code plugin for Ubuntu GNOME: Claude Code sees your screens and works the mouse and keyboard in any app, like Computer Use. See [Control the whole desktop](#control-the-whole-desktop-ubuntu-gnome).
 
 ## Install
 
@@ -10,17 +13,17 @@ The extension is not on the Chrome Web Store; you install it from this repositor
 
 ### Quick install
 
-1. Get the code: `git clone https://github.com/nqh98/browser-agent-extension.git`, or on GitHub **Code → Download ZIP** and unzip. Keep the folder somewhere permanent: Chrome loads the extension from it.
+1. Get the code: `git clone https://github.com/nqh98/computer-agent.git`, or on GitHub **Code → Download ZIP** and unzip. Keep the folder somewhere permanent: Chrome loads the extension from it.
 2. Run the installer in that folder:
    - **Windows**: double-click `install.cmd`.
    - **macOS / Linux**: `./install.sh`
-3. It installs or updates the Claude Code plugin from the folder (if Claude Code is installed), opens `chrome://extensions`, copies the folder path to the clipboard, and tells you the three clicks left: turn on **Developer mode** → **Load unpacked** → paste the path.
+3. It installs or updates the Claude Code plugins from the folder (if Claude Code is installed; Desktop Agent only on a GNOME desktop), opens `chrome://extensions`, copies the folder path to the clipboard, and tells you the three clicks left: turn on **Developer mode** → **Load unpacked** → paste the path.
 
 Chrome only accepts extensions from a folder through that page, so no script or `.exe` can do those three clicks for you. They are needed once; after that, updating is `git pull` (or a fresh ZIP), running the installer again, and clicking ↻ on Browser Agent.
 
 ### Manual install
 
-1. Get the code: on GitHub click **Code → Download ZIP** and unzip it, or run `git clone https://github.com/nqh98/browser-agent-extension.git`. Keep the folder somewhere permanent: Chrome loads the extension from it.
+1. Get the code: on GitHub click **Code → Download ZIP** and unzip it, or run `git clone https://github.com/nqh98/computer-agent.git`. Keep the folder somewhere permanent: Chrome loads the extension from it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right). Chrome requires it for extensions installed from a folder.
 3. Click **Load unpacked** and pick the folder (the one with `manifest.json`). The extension ID is always `eboigejnblbcifgbpgaadonkpgbdbnkc`; if you loaded an older copy before (with a different ID), remove it and enter your settings again.
 4. Optional: pin it with the puzzle icon in the toolbar.
@@ -66,11 +69,13 @@ Claude Code (terminal 2) ──stdio──▶ MCP server :18766 ──┼─WebS
 1. Install the plugin (needs Node.js 18 or later):
 
    ```
-   /plugin marketplace add nqh98/browser-agent-extension
-   /plugin install browser-agent@browser-agent-extension
+   /plugin marketplace add nqh98/computer-agent
+   /plugin install browser-agent@computer-agent
    ```
 
-   For a local copy, replace `nqh98/browser-agent-extension` with the folder path. Or skip the plugin: `claude mcp add browser-agent -- node /path/to/browser-agent-extension/claude-code/server/index.js`.
+   For a local copy, replace `nqh98/computer-agent` with the folder path. Or skip the plugin: `claude mcp add browser-agent -- node /path/to/computer-agent/claude-code/server/index.js`.
+
+   Installed before the project was renamed from browser-agent-extension (plugin `browser-agent@browser-agent-extension`)? Run `/plugin marketplace remove browser-agent-extension` first, then the two commands above; `install.sh` and `install.cmd` do it for you.
 2. Restart Claude Code.
 3. In the side panel, choose **Control from Claude Code**. The panel connects by itself; each session shows as a row with its own color, state, tab count and a **Stop** button. The header shows **Claude Code ×2** when two sessions are connected.
 4. Keep the side panel open and give Claude Code a browser task, for example "open example.com and summarize the page". Claude Code can call the `bridge_status` tool to check the connection.
@@ -100,10 +105,34 @@ Claude Code keeps an MCP server running once started, so after the plugin is upd
 - Claude Code reports that the extension is older than the plugin: go to `chrome://extensions`, reload **Browser Agent**, then reopen the side panel.
 - You never need to set ports by hand: each session takes a free one.
 
+## Control the whole desktop (Ubuntu GNOME)
+
+**Desktop Agent** (the `desktop-agent` plugin) gives Claude Code Computer Use on Ubuntu: it sees your screens and works the mouse and keyboard in any app, not only Chrome. It goes through GNOME's remote desktop portal (Wayland), so GNOME asks once, in its own dialog, and remembers.
+
+1. Install the plugin (Ubuntu with GNOME on Wayland; the Python packages it needs ship with Ubuntu):
+
+   ```
+   /plugin install desktop-agent@computer-agent
+   ```
+
+   `./install.sh` does this on Linux. If a package is missing, the tools name it; all of them: `sudo apt install python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-pipewire python3-pil`.
+2. Restart Claude Code and give it a desktop task, for example "open Settings and turn on Night Light".
+3. The first time, GNOME shows its screen-sharing dialog: select every monitor, turn on **Allow remote interaction** and **Remember**, then click **Share**. Later sessions start without asking.
+
+How it works:
+
+- The tools follow Computer Use: `screenshot`, `zoom`, `left_click`, `double_click`, `triple_click`, `right_click`, `middle_click`, `mouse_move`, `left_click_drag`, `scroll`, `type`, `key`, `hold_key`, `wait` and `batch`, plus `open_application`, `list_apps`, `clipboard_read`, `clipboard_write`, `desktop_status` and `end_session`.
+- Screenshots fit in 1280×800 (`DESKTOP_AGENT_MAX_SIZE`), and coordinates are pixels of the latest screenshot; `zoom` shows a region at full resolution. Several monitors and scaled (HiDPI) monitors work: pass `monitor`.
+- `type` types ASCII as keys and pastes other text (Vietnamese, emoji) through the clipboard, then gives the clipboard its previous text back. A Vietnamese input method (fcitx5 or IBus) is switched to a plain layout while typing and restored afterwards.
+- GNOME shows its sharing indicator in the top bar while a session is open; use it to stop the agent at any time. Sharing stops after 10 idle minutes (`DESKTOP_AGENT_IDLE_MINUTES`) and resumes without asking.
+- GNOME's approval is kept as a restore token in `~/.local/state/claude-desktop-agent/`. Delete that folder to be asked again.
+- `./install.sh` also adds `mcp__plugin_desktop-agent_desktop-agent` to Claude Code's `permissions.allow`, so the only question is GNOME's.
+- Everything on your screens is sent to Claude, and the agent acts as you. Watch it work, and keep windows with data Claude should not see closed or on a monitor you did not share.
+
 ## Permissions and safety
 
-- You must allow each site before the agent reads or acts on it.
-- The default level asks before every action that changes the page.
+- **Ask once per session** (default), like Computer Use: the first time a Claude Code session (or a chat) needs the browser, one question (Accept in the terminal, or the panel button) gives it every site and action until it ends; sensitive actions are not asked again either. **Always allow** turns even that question off (Settings → Permissions). `install.sh` (macOS and Linux) also adds `mcp__plugin_browser-agent_browser-agent` to Claude Code's `permissions.allow`, so Claude Code itself does not ask before each browser tool.
+- **Ask for every action**: you allow each site before the agent reads or acts on it, and every action that changes the page.
 - The "sensitive actions only" level still asks for actions that look consequential, such as buying, deleting, sending, or typing into a password field. Detection is keyword-based (English and Vietnamese) and can miss some.
 - Page content and screenshots are sent to Claude. Use a separate Chrome profile without important accounts signed in.
 - The API key is stored unencrypted in `chrome.storage.local`. Do not ship this extension with a team key.
@@ -142,6 +171,7 @@ Downloads that start during a task are reported to Claude (`download_started`, `
 - `keys.js`: converts keys for the Chrome DevTools Protocol.
 - `bridge-client.js`: connects the side panel to Claude Code's MCP server.
 - `claude-code/`: the Claude Code plugin, with a dependency-free MCP server (`server/`) and a skill on using the tools.
+- `desktop-agent/`: the desktop plugin for Ubuntu GNOME, with its MCP server (`server/desktop_agent.py`, Python with the GNOME libraries Ubuntu ships), a skill, and an end-to-end test (`tests/`).
 - `icons/`: the extension icons, drawn by `scripts/make_icons.py`.
 - `install.sh`, `install.cmd` (+ `install.ps1`): the one-step installers.
 
@@ -157,4 +187,10 @@ Downloads that start during a task are reported to Claude (`download_started`, `
 npm i -D playwright   # if not installed
 node tests/e2e/run.js
 node tests/e2e/bridge.js   # Claude Code → MCP server → extension
+```
+
+`desktop-agent/tests/e2e.py` drives the real GNOME session through the desktop MCP server. On each monitor it opens a fullscreen magenta test window and checks click positions and buttons, scrolling, typing with a Vietnamese input method on, the clipboard, drag, zoom and batch; then that a new session starts without GNOME's dialog. It sends real input, and clicks only where a screenshot shows its test window, so leave the computer alone for the minute it runs.
+
+```sh
+/usr/bin/python3 desktop-agent/tests/e2e.py
 ```

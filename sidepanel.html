@@ -105,10 +105,12 @@
       <div class="field">
         <span data-i18n="set.mode"></span>
         <div class="segmented" role="radiogroup" data-i18n-aria-label="set.mode">
-          <label><input type="radio" name="mode" value="ask"><span data-i18n="set.mode.ask"></span></label>
+          <label><input type="radio" name="mode" value="once"><span data-i18n="set.mode.once"></span></label>
           <label><input type="radio" name="mode" value="auto"><span data-i18n="set.mode.auto"></span></label>
+          <label><input type="radio" name="mode" value="ask"><span data-i18n="set.mode.ask"></span></label>
         </div>
-        <span class="note" data-i18n="set.mode.note"></span>
+        <span class="note" id="modeNote"></span>
+        <label class="check" id="grantAlwaysRow"><input type="checkbox" id="grantAlways"> <span data-i18n="set.grantAlways"></span></label>
       </div>
       <label><span data-i18n="set.hosts"></span>
         <textarea id="hosts" rows="3" spellcheck="false" data-i18n-placeholder="set.hosts.ph"></textarea>
@@ -144,8 +146,8 @@
       <strong data-i18n="guide.title"></strong>
       <ol>
         <li><span data-i18n="guide.install"></span>
-          <div class="copy"><code>/plugin marketplace add nqh98/browser-agent-extension</code><button type="button" class="ghost" data-copy data-i18n="guide.copy"></button></div>
-          <div class="copy"><code>/plugin install browser-agent@browser-agent-extension</code><button type="button" class="ghost" data-copy data-i18n="guide.copy"></button></div>
+          <div class="copy"><code>/plugin marketplace add nqh98/computer-agent</code><button type="button" class="ghost" data-copy data-i18n="guide.copy"></button></div>
+          <div class="copy"><code>/plugin install browser-agent@computer-agent</code><button type="button" class="ghost" data-copy data-i18n="guide.copy"></button></div>
         </li>
         <li data-i18n="guide.restart"></li>
         <li data-i18n="guide.ask"></li>

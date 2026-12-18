@@ -1,4 +1,5 @@
-﻿# Browser Agent installer for Windows. Double-click install.cmd, which runs this file.
+﻿# Computer Agent installer for Windows (the Browser Agent extension and its Claude Code plugin).
+# Double-click install.cmd, which runs this file.
 # Installs (or updates) the Claude Code plugin from this folder, then opens
 # chrome://extensions with the folder path on the clipboard for "Load unpacked".
 # Chrome only installs extensions from a folder through that page, so the last
@@ -7,7 +8,8 @@ $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Marketplace = 'browser-agent-extension'
+$Marketplace = 'computer-agent'
+$OldMarketplace = 'browser-agent-extension'  # the marketplace's name before the rename
 $Plugin = "browser-agent@$Marketplace"
 $Vi = (Get-UICulture).Name -like 'vi*'
 
@@ -15,12 +17,12 @@ function Say($en, $vi) { if ($Vi) { Write-Host $vi } else { Write-Host $en } }
 function Ok($en, $vi) { Say "  OK $en" "  OK $vi" }
 function Warn($en, $vi) { if ($Vi) { Write-Host "  ! $vi" -ForegroundColor Yellow } else { Write-Host "  ! $en" -ForegroundColor Yellow } }
 
-Say 'Browser Agent installer' 'Cài đặt Browser Agent'
+Say 'Computer Agent installer' 'Cài đặt Computer Agent'
 Say "Folder: $Dir" "Thư mục: $Dir"
 Write-Host ''
 
 if (-not (Test-Path (Join-Path $Dir 'manifest.json')) -or -not (Test-Path (Join-Path $Dir 'claude-code\server\index.js'))) {
-  Say 'This script must stay in the Browser Agent folder (next to manifest.json).' 'Script này phải nằm trong thư mục Browser Agent (cạnh manifest.json).'
+  Say 'This script must stay in the Computer Agent folder (next to manifest.json).' 'Script này phải nằm trong thư mục Computer Agent (cạnh manifest.json).'
   exit 1
 }
 
@@ -36,6 +38,11 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
 } else {
   $markets = @()
   try { $markets = (& claude plugin marketplace list --json 2>$null | Out-String | ConvertFrom-Json) } catch {}
+  # Installed under the old name: drop that registration, so the plugin installs under the new one.
+  if ($markets | Where-Object { $_.name -eq $OldMarketplace }) {
+    & claude plugin marketplace remove $OldMarketplace *> $null
+    $markets = @($markets | Where-Object { $_.name -ne $OldMarketplace })
+  }
   if ($markets | Where-Object { $_.name -eq $Marketplace }) {
     & claude plugin marketplace update $Marketplace *> $null
   } else {

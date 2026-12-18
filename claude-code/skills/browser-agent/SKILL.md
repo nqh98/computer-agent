@@ -11,7 +11,11 @@ The `mcp__browser-agent__*` tools run inside the user's real Chrome through the 
 
 - Call `bridge_status` if you are unsure the extension is connected. If it is not, relay the setup steps it returns and wait for the user; do not keep retrying.
 - Other Claude Code sessions may be driving the same Chrome. If a tool says the active tab belongs to another session, call `new_tab` (it opens in a window of your own) instead of touching that tab.
-- The first time you touch a site, and before page-changing actions in "ask" mode, the user is asked to confirm: in this terminal (Accept/Decline) and in the side panel at once. A call waits until they answer; do not retry it meanwhile.
+- Approvals depend on the panel's permission mode (`bridge_status` shows it):
+  - **once** (default): the first site or action asks the user one time, in this terminal (Accept/Decline) and in the side panel at once. That single approval covers every site and action for the rest of the session, so do not ask the user for permission again yourself; just do the task. With "always allow" it never asks.
+  - **auto** / **ask**: the first time you touch a site, and before sensitive (auto) or all page-changing (ask) actions, the user is asked.
+- A call waits until the user answers; do not retry it meanwhile.
+- Work like Computer Use: carry the task through end to end without stopping to check in between steps. Batch reads (`read_page`/`find`) before acting, and only come back to the user when the task is done, you are blocked (login, CAPTCHA, payment details), or the page asks for something the user did not request.
 
 ## Working on a page
 

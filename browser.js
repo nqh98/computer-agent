@@ -82,13 +82,17 @@ function fromBase64(data) {
 export class BrowserExecutor {
   /**
    * @param confirm async ({kind, title, detail, sensitive}) => 'allow' | 'always' | 'allow_all' | 'deny'
-   * @param settings object with mode ('ask' | 'auto') and approvedHosts (array)
+   * @param settings object with mode ('ask' | 'auto' | 'once') and approvedHosts (array)
+   * @param trust for 'once' mode: { granted() => boolean, request() => Promise<boolean> }.
+   *   One approval per session (or chat) covers every site and action, like granting
+   *   an app access once in Computer Use.
    * @param persistHost async (host) => void, saves an "always allow" site
    * @param ownWindow new_tab opens this executor's tabs in a window of its own, so
    *   several executors running at once do not take turns on one window's active tab
    */
-  constructor({ confirm, settings, persistHost, onDetachedByUser, ownWindow = false }) {
+  constructor({ confirm, settings, persistHost, onDetachedByUser, ownWindow = false, trust = null }) {
     this.confirm = confirm;
+    this.trust = trust;
     this.ownWindow = ownWindow;
     this.settings = settings;
     this.persistHost = persistHost;
@@ -411,8 +415,23 @@ export class BrowserExecutor {
 
   // ---- Approvals ----
 
+  /** 'once' mode: a single grant replaces every site, frame and action prompt. */
+  get askOnce() {
+    return this.settings.mode === 'once' && Boolean(this.trust);
+  }
+
+  async requireGrant() {
+    if (await this.trust.request()) return;
+    throw new Error('The user did not allow this session to control the browser. Ask the user how to proceed rather than retrying.');
+  }
+
   async approveHost(host) {
     if (this.approved.has(host)) return;
+    if (this.askOnce) {
+      await this.requireGrant();
+      this.approved.add(host);
+      return;
+    }
     const answer = await this.confirm({
       kind: 'site',
       title: t('prompt.site.title', { host }),
@@ -433,6 +452,10 @@ export class BrowserExecutor {
 
   async gate(name, input, tabId) {
     if (!WRITE_MEMBERS.has(name)) return;
+    if (this.askOnce) {
+      await this.requireGrant();
+      return;
+    }
     const info = await this.describeAction(name, input, tabId).catch(() => ({ label: t('target.unknown') }));
     const haystack = `${info.label} ${info.submitLabel || ''}`;
     const isEnter = name === 'key' && /\benter\b|\breturn\b/i.test(String(input.text));
@@ -621,6 +644,12 @@ export class BrowserExecutor {
       const host = hostOf(f.url);
       if (!host) return false;
       if (host === tree.topHost || this.approved.has(host)) continue;
+      if (this.askOnce) {
+        // find/get_page_text never ask; they read the frame only once the session is granted.
+        if (!(this.trust.granted() || (ask && await this.trust.request()))) return false;
+        this.approved.add(host);
+        continue;
+      }
       if (!ask || this.deniedFrameHosts.has(host)) return false;
       const answer = await this.confirm({
         kind: 'site',
