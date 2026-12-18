@@ -1,0 +1,27 @@
+{
+  "name": "desktop-agent",
+  "version": "0.1.0",
+  "author": {
+    "name": "huynq"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/nqh98/computer-agent",
+  "description": "Lets Claude Code see and operate your Ubuntu GNOME desktop (Wayland) like Computer Use: screenshots, mouse and keyboard through GNOME's remote desktop portal, approved once in GNOME's own dialog and remembered.",
+  "keywords": [
+    "desktop",
+    "computer-use",
+    "gnome",
+    "wayland",
+    "ubuntu",
+    "automation",
+    "mcp"
+  ],
+  "mcpServers": {
+    "desktop-agent": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/desktop_agent.py"
+      ]
+    }
+  }
+}

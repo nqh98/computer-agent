@@ -1,11 +1,17 @@
 {
-  "name": "browser-agent-extension",
+  "name": "computer-agent",
   "owner": { "name": "huynq" },
+  "description": "Let Claude Code operate your computer: Chrome through the Browser Agent extension, and the Ubuntu GNOME desktop like Computer Use.",
   "plugins": [
     {
       "name": "browser-agent",
       "source": "./claude-code",
       "description": "Drive Chrome from Claude Code through the Browser Agent extension."
+    },
+    {
+      "name": "desktop-agent",
+      "source": "./desktop-agent",
+      "description": "Computer Use for Ubuntu GNOME (Wayland): Claude Code sees and operates your desktop, approved once."
     }
   ]
 }

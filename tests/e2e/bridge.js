@@ -219,7 +219,8 @@ async function fakeOldServer(port, onHello) {
   check('server with BROWSER_AGENT_TOKEN rejects a missing token', /Cổng 18810: token không khớp/.test(await status()), await status());
   await configure({ port: TOKEN_PORT, token: TOKEN });
   await waitStatus(/đang chờ · 0 tab/);
-  check('server with BROWSER_AGENT_TOKEN accepts the right token', /browser-agent-extension đang chờ/.test(await status()) && !/token không khớp/.test(await status()), await status());
+  // A server without BROWSER_AGENT_LABEL is named after its working folder: this one's is the test's.
+  check('server with BROWSER_AGENT_TOKEN accepts the right token', (await status()).includes(`${path.basename(process.cwd())} đang chờ`) && !/token không khớp/.test(await status()), await status());
   r = await tokenMcp.call('bridge_status');
   check('token server reports connected', /Extension: connected/.test(textOf(r)), textOf(r));
 
@@ -370,6 +371,27 @@ async function fakeOldServer(port, onHello) {
   check('auto mode clicks without asking', !r.isError && prompts.length === 0 && elicitations().length === before && await clicks() === clicked + 1, JSON.stringify(prompts));
   r = await mcp.call('bridge_status');
   check('bridge_status follows settings changes', /auto/.test(textOf(r)), textOf(r));
+
+  // ---- Once mode: one approval covers every later action of the session ----
+  await configure({ mode: 'once' });
+  prompts.length = 0;
+  policy = () => 'Cho phép trong phiên này';
+  before = elicitations().length;
+  clicked = await clicks();
+  r = await mcp.call('left_click', { target: { type: 'ref', ref: hello } });
+  const grantAsk = elicitations().slice(before);
+  check('once mode: first action asks one grant, in the panel and the terminal', !r.isError && prompts.length === 1 && /toàn quyền/.test(prompts[0].title)
+    && grantAsk.length === 1 && Object.keys(grantAsk[0].params.requestedSchema.properties).length === 1, JSON.stringify(prompts) + JSON.stringify(grantAsk));
+  await mcp.call('left_click', { target: { type: 'ref', ref: hello } });
+  r = await mcp.call('find', { query: 'delete account' });
+  r = await mcp.call('left_click', { target: { type: 'ref', ref: refIn(textOf(r), /Delete account/) } });
+  check('once mode: later actions, sensitive ones too, run without asking', !r.isError && prompts.length === 1 && elicitations().length === before + 1
+    && await clicks() === clicked + 2 && await site.evaluate(() => window.deleted), JSON.stringify(prompts));
+  r = await mcp.call('bridge_status');
+  check('bridge_status reports once mode', /Permission mode: once/.test(textOf(r)), textOf(r));
+  await site.evaluate(() => { window.deleted = false; });
+  await configure({ mode: 'auto' });
+  policy = () => 'Cho phép';
 
   // ---- Two Claude Code sessions, one port each ----
   const mcp2 = startMcp(BRIDGE_PORT, '', 'second-project');

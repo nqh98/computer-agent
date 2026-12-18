@@ -10,7 +10,9 @@ const DEFAULTS = {
   authType: 'x-api-key',
   apiKey: '',
   model: 'claude-sonnet-5-5',
-  mode: 'ask',
+  mode: 'once', // 'once': one approval per session/chat; 'auto': sensitive only; 'ask': every action
+  grantAlways: false, // 'once' mode without even the one question
+  permVersion: 2,
   approvedHosts: [],
   tools: {},
   bridge: { port: 18765, token: '' },
@@ -32,6 +34,7 @@ const pendingConfirms = new Set();
 const attachments = new Map(); // document_id -> File
 let nextDocument = 0;
 let modelLoad = null;
+let chatGrant = {}; // 'once' mode: { granted, granting } for the current chat
 
 // ---- Log ----
 
@@ -97,6 +100,7 @@ function logAction(name, input, session = null) {
 
 /** The answers a prompt offers, as [value, label]; the same list goes to the terminal. */
 function promptOptions({ kind, sensitive, session }) {
+  if (kind === 'grant') return [['allow', t(session ? 'prompt.grant.session' : 'prompt.grant.chat')], ['always', t('prompt.grant.always')], ['deny', t('prompt.deny')]];
   if (kind === 'site') return [['allow', t(session ? 'prompt.allowSession' : 'prompt.allowChat')], ['always', t('prompt.always')], ['deny', t('prompt.deny')]];
   if (sensitive) return [['allow', t('prompt.allow')], ['deny', t('prompt.deny')]];
   return [['allow', t('prompt.allow')], ['allow_all', t('prompt.allowTask')], ['deny', t('prompt.deny')]];
@@ -181,6 +185,32 @@ async function askForSession(session, request) {
   return answer;
 }
 
+/**
+ * 'once' mode, like granting an app in Computer Use: the first time a session (or
+ * chat) needs any approval, one question covers every site and action until it
+ * ends. "Always" turns even that question off. Concurrent calls share one question.
+ */
+function trustFor(scope, ask) {
+  return {
+    granted: () => settings.grantAlways || Boolean(scope().granted),
+    request: async () => {
+      const grant = scope();
+      if (settings.grantAlways || grant.granted) return true;
+      grant.granting ??= ask({ kind: 'grant', title: t('prompt.grant.title'), detail: t('prompt.grant.detail') })
+        .finally(() => { grant.granting = null; });
+      const answer = await grant.granting;
+      if (answer === 'deny') return false;
+      grant.granted = true;
+      if (answer === 'always' && !settings.grantAlways) {
+        settings.grantAlways = true;
+        $('grantAlways').checked = true;
+        await saveSettings();
+      }
+      return true;
+    },
+  };
+}
+
 /** Denies open prompts: all of them, or only those of one session (null = the chat). */
 function cancelConfirms(session = undefined) {
   for (const entry of [...pendingConfirms]) {
@@ -208,6 +238,9 @@ function migrate(stored = {}) {
   next.bridge = { ...DEFAULTS.bridge, ...stored.bridge };
   next.tools = { ...stored.tools };
   if (!next.usage) next.usage = stored.bridge?.enabled ? 'code' : stored.apiKey ? 'chat' : '';
+  // Before 'once' mode existed, 'ask' was the default: move those users to the new default.
+  if ((stored.permVersion || 1) < 2 && next.mode === 'ask') next.mode = 'once';
+  next.permVersion = DEFAULTS.permVersion;
   delete next.bridge.enabled;
   return next;
 }
@@ -307,6 +340,7 @@ function ensureExecutor() {
     confirm: askUser,
     settings,
     persistHost,
+    trust: trustFor(() => chatGrant, askUser),
     onDetachedByUser: () => {
       append('error', t('chat.detached'));
       stopChat();
@@ -330,6 +364,7 @@ function resetChat() {
   renderUsage();
   executor?.dispose();
   executor = null;
+  chatGrant = {};
 }
 
 async function submitTask(text) {
@@ -414,6 +449,7 @@ function sessionExecutor(session) {
     confirm: (request) => askForSession(session, request),
     settings,
     persistHost,
+    trust: trustFor(() => session.grant, (request) => askForSession(session, request)),
     ownWindow: true,
     onDetachedByUser: () => {
       append('error', t('session.detached', { label: session.label }));
@@ -511,6 +547,7 @@ function renderSessions() {
 const helloInfo = () => ({
   lang: language(),
   mode: settings.mode,
+  grantAlways: settings.mode === 'once' && settings.grantAlways,
   confirmIn: settings.confirmIn,
   tools: settings.tools,
   documents: settings.tools.file_upload ? [...attachments].map(([id, file]) => ({ id, name: file.name, size: file.size, type: file.type })) : [],
@@ -530,7 +567,7 @@ function configureBridges() {
   for (const sessionPort of wanted) {
     let session = sessions.get(sessionPort);
     if (!session) {
-      session = { port: sessionPort, state: 'off', detail: '', label: `Claude Code :${sessionPort}`, executor: null, controller: null, idle: null, stopped: false };
+      session = { port: sessionPort, state: 'off', detail: '', label: `Claude Code :${sessionPort}`, executor: null, controller: null, idle: null, stopped: false, grant: {} };
       session.client = new BridgeClient({
         onCall: (name, input) => remoteCall(session, name, input),
         onState: (state, detail = '', info = {}) => {
@@ -544,6 +581,7 @@ function configureBridges() {
           // A new connection is a new Claude Code session: start it with fresh tabs and approvals.
           if (was === 'connected' && state !== 'connected') {
             session.stopped = false;
+            session.grant = {};
             cancelConfirms(session);
             dropSessionExecutor(session);
           }
@@ -617,6 +655,7 @@ function applyLanguage() {
   translatePage();
   for (const button of document.querySelectorAll('[data-lang]')) button.classList.toggle('current', button.dataset.lang === language());
   renderToolsCount();
+  renderGrantAlways();
   renderUsage();
   renderModels(modelList.length ? modelList : [], chosenModel() || settings.model);
   const hint = $('log').querySelector('.hint');
@@ -643,6 +682,8 @@ function fillSettings() {
   renderModels(modelList, settings.model);
   for (const radio of document.querySelectorAll('input[name=mode]')) radio.checked = radio.value === settings.mode;
   for (const radio of document.querySelectorAll('input[name=confirmIn]')) radio.checked = radio.value === settings.confirmIn;
+  $('grantAlways').checked = settings.grantAlways;
+  renderGrantAlways();
   $('language').value = settings.lang;
   $('hosts').value = settings.approvedHosts.join('\n');
   for (const box of document.querySelectorAll('[data-tool]')) box.checked = Boolean(settings.tools[box.dataset.tool]);
@@ -651,6 +692,14 @@ function fillSettings() {
   $('bridgeToken').value = settings.bridge.token;
   $('bridgeAdvanced').open = settings.bridge.port !== DEFAULTS.bridge.port || Boolean(settings.bridge.token);
 }
+
+/** "Never ask" only means something in 'once' mode. */
+function renderGrantAlways() {
+  const once = document.querySelector('input[name=mode]:checked')?.value === 'once';
+  $('grantAlwaysRow').hidden = !once;
+  $('modeNote').textContent = t(once ? 'set.mode.note.once' : 'set.mode.note');
+}
+for (const radio of document.querySelectorAll('input[name=mode]')) radio.addEventListener('change', renderGrantAlways);
 
 function renderToolsCount() {
   const on = [...document.querySelectorAll('[data-tool]')].filter((box) => box.checked).length;
@@ -672,7 +721,8 @@ $('settings').addEventListener('submit', async (event) => {
   const before = `${apiBase(settings.baseUrl)}|${settings.authType}|${settings.apiKey}`;
   Object.assign(settings, formConnection());
   settings.model = chosenModel() || DEFAULTS.model;
-  settings.mode = document.querySelector('input[name=mode]:checked')?.value || 'ask';
+  settings.mode = document.querySelector('input[name=mode]:checked')?.value || DEFAULTS.mode;
+  settings.grantAlways = settings.mode === 'once' && $('grantAlways').checked;
   settings.confirmIn = document.querySelector('input[name=confirmIn]:checked')?.value || 'terminal';
   settings.lang = $('language').value;
   settings.approvedHosts = $('hosts').value.split('\n').map((line) => line.trim()).filter(Boolean);
